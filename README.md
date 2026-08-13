@@ -11,8 +11,9 @@ i lowered required Android API level to 31 so i could test it on my older phone 
 
 ### Youtube searching & streaming
 Currently app still allows to play/watch yt videos inside it using Youtube IFrame Player API, but searching goes thru YouTube Data API which requires a personal key. 
-Next thing i want to move both operations behind a self-hosted [Backend](https://github.com/Moderina/Server-for-WhiteNoise)(in development). The server is the only one handling search and streaming audio, so no need for API key in the app.
 
+### Dedicated server
+Searching and streaming music is now possible thru a self-hosted [Backend](https://github.com/Moderina/Server-for-WhiteNoise)(in development). The server is the only one handling search and streaming audio, so no need for API key in the app.
 
 # README.md from original repo
 
