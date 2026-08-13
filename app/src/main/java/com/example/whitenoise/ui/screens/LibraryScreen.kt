@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,14 +28,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.whitenoise.data.model.Playlist
+import com.example.whitenoise.data.model.ServerSong
 import com.example.whitenoise.data.model.Song
 import com.example.whitenoise.data.model.YtSong
 import com.example.whitenoise.ui.components.AddToPlaylistDialog
 import com.example.whitenoise.ui.components.ColorPickerDialog
 import com.example.whitenoise.ui.components.PlaylistCard
 import com.example.whitenoise.ui.components.RenameSongDialog
+import com.example.whitenoise.ui.components.ServerSongRow
 import com.example.whitenoise.ui.components.SongRow
 import com.example.whitenoise.ui.components.YtSongRow
+import com.example.whitenoise.ui.theme.Blue
 import com.example.whitenoise.ui.theme.Pink
 import com.example.whitenoise.ui.theme.YoutubeRed
 import com.example.whitenoise.ui.viewmodel.LibraryUiState
@@ -46,6 +51,7 @@ fun LibraryScreen(
     onPlaySong: (queue: List<Song>, index: Int) -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
     onPlayYoutube: (YtSong) -> Unit,
+    onPlayFromServer: (ServerSong) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -68,8 +74,11 @@ fun LibraryScreen(
                 EmptyLibrary(
                     query = state.query,
                     youtubeAvailable = state.youtubeAvailable,
-                    isSearching = state.isSearchingYoutube,
+                    serverAvailable = state.serverAvailable,
+                    isSearchingYoutube = state.isSearchingYoutube,
+                    isSearchingServer = state.isSearchingServer,
                     onSearchYoutube = viewModel::searchYoutube,
+                    onSearchServer = viewModel::searchServer,
                     modifier = Modifier.align(Alignment.Center),
                 )
             }
@@ -106,6 +115,10 @@ fun LibraryScreen(
 
                     items(state.ytResults, key = { "yt-${it.videoId}" }) { ytSong ->
                         YtSongRow(song = ytSong, onClick = { onPlayYoutube(ytSong) })
+                    }
+
+                    items(state.serverResults, key = { "srv-${it.videoId}" }) { serverSong ->
+                        ServerSongRow(song = serverSong, onClick = { onPlayFromServer(serverSong) })
                     }
                 }
             }
@@ -154,8 +167,11 @@ fun LibraryScreen(
 private fun EmptyLibrary(
     query: String,
     youtubeAvailable: Boolean,
-    isSearching: Boolean,
+    serverAvailable: Boolean,
+    isSearchingYoutube: Boolean,
+    isSearchingServer: Boolean,
     onSearchYoutube: () -> Unit,
+    onSearchServer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -170,19 +186,38 @@ private fun EmptyLibrary(
             textAlign = TextAlign.Center,
         )
 
-        when {
-            isSearching -> CircularProgressIndicator(color = YoutubeRed)
+        if (query.isNotBlank()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                when {
+                    isSearchingYoutube -> CircularProgressIndicator(
+                        color = YoutubeRed,
+                        modifier = Modifier.size(32.dp),
+                    )
 
-            query.isNotBlank() && youtubeAvailable -> {
-                Button(
-                    onClick = onSearchYoutube,
-                    colors = ButtonDefaults.buttonColors(containerColor = YoutubeRed),
-                ) {
-                    Text("Search YouTube")
+                    youtubeAvailable -> Button(
+                        onClick = onSearchYoutube,
+                        colors = ButtonDefaults.buttonColors(containerColor = YoutubeRed),
+                    ) {
+                        Text("Search YouTube")
+                    }
+                }
+
+                when {
+                    isSearchingServer -> CircularProgressIndicator(
+                        color = Blue,
+                        modifier = Modifier.size(32.dp),
+                    )
+
+                    serverAvailable -> Button(
+                        onClick = onSearchServer,
+                        colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                    ) {
+                        Text("Search Server")
+                    }
                 }
             }
 
-            query.isNotBlank() -> {
+            if (!youtubeAvailable) {
                 Text(
                     text = "Add YOUTUBE_API_KEY to local.properties to search YouTube",
                     style = MaterialTheme.typography.labelSmall,

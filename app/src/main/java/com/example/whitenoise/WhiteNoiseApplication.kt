@@ -27,6 +27,8 @@ class AppContainer(context: Context) {
 
     val youTubeApi = YouTubeApi()
 
+    val streamServerApi = StreamServerApi()
+
     val playerConnection = PlayerConnection(context, appScope)
 }
 

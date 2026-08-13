@@ -148,6 +148,10 @@ fun WhiteNoiseApp(
                     },
                     onPlaylistClick = { openPlaylistId = it.id },
                     onPlayYoutube = playerViewModel::playYoutube,
+                    onPlayFromServer = { serverSong ->
+                        playerViewModel.playFromServer(serverSong)
+                        playerExpanded = true
+                    },
                     contentPadding = listPadding,
                 )
 

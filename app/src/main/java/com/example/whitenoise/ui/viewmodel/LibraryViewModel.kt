@@ -9,8 +9,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.whitenoise.AppContainer
 import com.example.whitenoise.data.MusicRepository
 import com.example.whitenoise.data.model.Playlist
+import com.example.whitenoise.data.model.ServerSong
 import com.example.whitenoise.data.model.Song
 import com.example.whitenoise.data.model.YtSong
+import com.example.whitenoise.data.remote.StreamServerApi
 import com.example.whitenoise.data.remote.YouTubeApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -24,34 +26,53 @@ data class LibraryUiState(
     val songs: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
     val ytResults: List<YtSong> = emptyList(),
+    val serverResults: List<ServerSong> = emptyList(),
     val isScanning: Boolean = false,
     val isSearchingYoutube: Boolean = false,
+    val isSearchingServer: Boolean = false,
     val expandedSongUri: String? = null,
     val youtubeAvailable: Boolean = false,
+    val serverAvailable: Boolean = false,
 ) {
-    val isEmpty: Boolean get() = songs.isEmpty() && playlists.isEmpty() && ytResults.isEmpty()
+    val isEmpty: Boolean get() = songs.isEmpty() && playlists.isEmpty() && ytResults.isEmpty() && serverResults.isEmpty()
 }
+
+private data class SearchExtras(
+    val ytResults: List<YtSong>,
+    val serverResults: List<ServerSong>,
+    val isSearchingYoutube: Boolean,
+    val isSearchingServer: Boolean,
+    val expandedSongUri: String?,
+)
 
 class LibraryViewModel(
     private val repository: MusicRepository,
     private val youTubeApi: YouTubeApi,
+    private val streamServerApi: StreamServerApi,
 ) : ViewModel() {
 
     private val query = MutableStateFlow("")
     private val ytResults = MutableStateFlow<List<YtSong>>(emptyList())
+    private val serverResults = MutableStateFlow<List<ServerSong>>(emptyList())
     private val isScanning = MutableStateFlow(false)
     private val isSearchingYoutube = MutableStateFlow(false)
+    private val isSearchingServer = MutableStateFlow(false)
     private val expandedSongUri = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<LibraryUiState> = combine(
         repository.songs,
         repository.playlists,
         query,
-        ytResults,
-        combine(isScanning, isSearchingYoutube, expandedSongUri) { scanning, searching, expanded ->
-            Triple(scanning, searching, expanded)
-        },
-    ) { songs, playlists, currentQuery, yt, (scanning, searching, expanded) ->
+        isScanning,
+        combine(
+            ytResults,
+            serverResults,
+            isSearchingYoutube,
+            isSearchingServer,
+            expandedSongUri,
+            ::SearchExtras,
+        ),
+    ) { songs, playlists, currentQuery, scanning, extras ->
         val needle = currentQuery.trim().lowercase()
 
         LibraryUiState(
@@ -64,21 +85,20 @@ class LibraryViewModel(
                 }
             },
             playlists = if (needle.isEmpty()) {
-                emptyList()
+                emptyList() // playlists only surface in results while searching
             } else {
                 playlists.filter { it.name.lowercase().contains(needle) }
             },
-            ytResults = yt,
+            ytResults = extras.ytResults,
+            serverResults = extras.serverResults,
             isScanning = scanning,
-            isSearchingYoutube = searching,
-            expandedSongUri = expanded,
+            isSearchingYoutube = extras.isSearchingYoutube,
+            isSearchingServer = extras.isSearchingServer,
+            expandedSongUri = extras.expandedSongUri,
             youtubeAvailable = youTubeApi.isConfigured,
+            serverAvailable = streamServerApi.isConfigured,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState())
-
-    val allPlaylists: StateFlow<List<Playlist>> = repository.playlists
-
-    val allSongs: StateFlow<List<Song>> = repository.songs
 
     fun refresh() {
         viewModelScope.launch {
@@ -90,16 +110,29 @@ class LibraryViewModel(
 
     fun onQueryChange(newQuery: String) {
         query.value = newQuery
-        if (newQuery.isBlank()) ytResults.value = emptyList()
+        if (newQuery.isBlank()) {
+            ytResults.value = emptyList()
+            serverResults.value = emptyList()
+        }
     }
 
     fun searchYoutube() {
-        val needle = query.value.trim()
-        if (needle.isEmpty()) return
+        val trimmed = query.value.trim()
+        if (trimmed.isEmpty()) return
         viewModelScope.launch {
             isSearchingYoutube.value = true
-            ytResults.value = youTubeApi.search(needle)
+            ytResults.value = youTubeApi.search(trimmed)
             isSearchingYoutube.value = false
+        }
+    }
+
+    fun searchServer() {
+        val trimmed = query.value.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            isSearchingServer.value = true
+            serverResults.value = streamServerApi.search(trimmed)
+            isSearchingServer.value = false
         }
     }
 
@@ -145,7 +178,9 @@ class LibraryViewModel(
 
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-            initializer { LibraryViewModel(container.repository, container.youTubeApi) }
+            initializer {
+                LibraryViewModel(container.repository, container.youTubeApi, container.streamServerApi)
+            }
         }
     }
 }

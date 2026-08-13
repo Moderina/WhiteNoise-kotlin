@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.whitenoise.AppContainer
 import com.example.whitenoise.data.MusicRepository
+import com.example.whitenoise.data.model.ServerSong
 import com.example.whitenoise.data.model.Song
 import com.example.whitenoise.data.model.YtSong
+import com.example.whitenoise.data.remote.StreamServerApi
 import com.example.whitenoise.playback.PlaybackState
 import com.example.whitenoise.playback.PlayerConnection
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +43,7 @@ private data class PlayerExtras(
 class PlayerViewModel(
     private val repository: MusicRepository,
     private val connection: PlayerConnection,
+    private val streamServerApi: StreamServerApi,
 ) : ViewModel() {
 
     private val waveform = MutableStateFlow<List<Int>?>(null)
@@ -48,10 +51,12 @@ class PlayerViewModel(
     private val artworkStatus = MutableStateFlow(ArtworkStatus.IDLE)
     private val youtubeVideoId = MutableStateFlow<String?>(null)
     private var artworkIndex = 0
+    private val serverTrack = MutableStateFlow<Song?>(null)
 
     private val currentSong: StateFlow<Song?> =
-        combine(repository.songs, connection.state) { songs, playback ->
-            songs.firstOrNull { it.uri == playback.currentSongUri }
+        combine(repository.songs, connection.state, serverTrack) { songs, playback, server ->
+            val uri = playback.currentSongUri ?: return@combine null
+            server?.takeIf { it.uri == uri } ?: songs.firstOrNull { it.uri == uri }
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     val uiState: StateFlow<PlayerUiState> = combine(
@@ -101,6 +106,7 @@ class PlayerViewModel(
 
     fun playQueue(songs: List<Song>, index: Int) {
         youtubeVideoId.value = null
+        serverTrack.value = null
         connection.playQueue(songs, index)
     }
 
@@ -147,6 +153,7 @@ class PlayerViewModel(
 
     fun playYoutube(song: YtSong) {
         connection.pause()
+        serverTrack.value = null
         youtubeVideoId.value = song.videoId
     }
 
@@ -154,9 +161,25 @@ class PlayerViewModel(
         youtubeVideoId.value = null
     }
 
+    fun playFromServer(song: ServerSong) {
+        val resolved = Song(
+            uri = streamServerApi.streamUrl(song.videoId),
+            filePath = null,
+            fullName = song.title,
+            title = song.title,
+            artist = song.channel,
+            durationMs = 0L,
+        )
+        youtubeVideoId.value = null
+        serverTrack.value = resolved
+        connection.playQueue(listOf(resolved), 0)
+    }
+
     companion object {
         fun factory(container: AppContainer): ViewModelProvider.Factory = viewModelFactory {
-            initializer { PlayerViewModel(container.repository, container.playerConnection) }
+            initializer {
+                PlayerViewModel(container.repository, container.playerConnection, container.streamServerApi)
+            }
         }
     }
 }
